@@ -1,0 +1,12 @@
+# Trust policy for octo-sts (https://github.com/octo-sts/app).
+# Only the release workflow on main can exchange its OIDC token for this token.
+# The subject uses GitHub's immutable form, which includes the numeric owner and
+# repository IDs.
+issuer: https://token.actions.githubusercontent.com
+subject: repo:kevinrudde@12381484/tuxpods@1478041150:ref:refs/heads/main
+claim_pattern:
+  job_workflow_ref: kevinrudde/tuxpods/\.github/workflows/release\.yml@refs/heads/main
+
+permissions:
+  contents: write
+  pull_requests: write
