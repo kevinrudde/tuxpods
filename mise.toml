@@ -1,9 +1,9 @@
 [tools]
-go = "1.26"
-golangci-lint = "2.13"
+go = "1.27"
+golangci-lint = "2.15"
 goreleaser = "2"
 git-cliff = "latest"
-"go:golang.org/x/vuln/cmd/govulncheck" = "1.2.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
 
 [tasks.build]
 description = "Build the tuxpods binary"
