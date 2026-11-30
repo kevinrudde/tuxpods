@@ -29,32 +29,39 @@ jobs:
 
       - uses: jdx/mise-action@v5.4.0
 
-      # A merged release PR leaves a version at the top of CHANGELOG.md that
-      # has no tag yet. That is the signal to publish.
+      # A merged release PR leaves a version at the top of CHANGELOG.md. It is
+      # unpublished until a GitHub release exists for it, so a run that failed
+      # after tagging is retried by the next run.
       - name: Find an unpublished version
         id: pending
         run: |
           version=$(grep -m1 -oP '^## \[\K[0-9][^\]]*' CHANGELOG.md || true)
-          if [ -n "$version" ] && ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+          if [ -n "$version" ] && ! gh release view "v$version" >/dev/null 2>&1; then
             echo "published=true" >> "$GITHUB_OUTPUT"
             echo "version=$version" >> "$GITHUB_OUTPUT"
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Tag the release
         if: steps.pending.outputs.published == 'true'
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "v${{ steps.pending.outputs.version }}" -m "v${{ steps.pending.outputs.version }}"
-          git push origin "v${{ steps.pending.outputs.version }}"
+          tag="v${{ steps.pending.outputs.version }}"
+          if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" -m "$tag"
+            git push origin "$tag"
+          fi
+          git checkout --detach "$tag"
 
       - name: Publish release with binaries
         if: steps.pending.outputs.published == 'true'
         run: |
-          mise exec -- git-cliff --latest --strip header > release-notes.md
-          mise exec -- goreleaser release --clean --release-notes release-notes.md
+          mise exec -- git-cliff --latest --strip header > "$RUNNER_TEMP/release-notes.md"
+          mise exec -- goreleaser release --clean --release-notes "$RUNNER_TEMP/release-notes.md"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
