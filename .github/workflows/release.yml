@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+# One release run at a time, and never cancel a run that is publishing.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish pending release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # push the tag and create the GitHub release
+    outputs:
+      published: ${{ steps.pending.outputs.published }}
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: jdx/mise-action@v5.4.0
+
+      # A merged release PR leaves a version at the top of CHANGELOG.md that
+      # has no tag yet. That is the signal to publish.
+      - name: Find an unpublished version
+        id: pending
+        run: |
+          version=$(grep -m1 -oP '^## \[\K[0-9][^\]]*' CHANGELOG.md || true)
+          if [ -n "$version" ] && ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tag the release
+        if: steps.pending.outputs.published == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v${{ steps.pending.outputs.version }}" -m "v${{ steps.pending.outputs.version }}"
+          git push origin "v${{ steps.pending.outputs.version }}"
+
+      - name: Publish release with binaries
+        if: steps.pending.outputs.published == 'true'
+        run: |
+          mise exec -- git-cliff --latest --strip header > release-notes.md
+          mise exec -- goreleaser release --clean --release-notes release-notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  release-pr:
+    name: Open release PR
+    needs: publish
+    if: needs.publish.outputs.published != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # lets octo-sts exchange the workflow identity for a token
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: jdx/mise-action@v5.4.0
+
+      # A GitHub App token, unlike GITHUB_TOKEN, makes CI run on the release PR.
+      - uses: octo-sts/action@v1.1.1
+        id: octo-sts
+        with:
+          scope: ${{ github.repository }}
+          identity: release
+
+      - name: Compute next version
+        id: next
+        run: |
+          releasable=$(mise exec -- git-cliff --unreleased --context 2>/dev/null | jq '[.[].commits | length] | add // 0')
+          if [ "$releasable" -eq 0 ]; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          echo "version=$(mise exec -- git-cliff --bumped-version 2>/dev/null)" >> "$GITHUB_OUTPUT"
+
+      - name: Update changelog
+        if: steps.next.outputs.release == 'true'
+        run: mise exec -- git-cliff --bump --output CHANGELOG.md
+
+      - name: Open or update the release PR
+        if: steps.next.outputs.release == 'true'
+        uses: peter-evans/create-pull-request@v8.1.3
+        with:
+          token: ${{ steps.octo-sts.outputs.token }}
+          branch: release/next
+          delete-branch: true
+          commit-message: "chore(release): ${{ steps.next.outputs.version }}"
+          title: "chore(release): ${{ steps.next.outputs.version }}"
+          body: |
+            Merging this pull request tags `${{ steps.next.outputs.version }}` and publishes the release.
+
+            The changelog is generated from the Conventional Commits on `main` since the last tag.
+          add-paths: CHANGELOG.md

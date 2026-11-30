@@ -1,0 +1,37 @@
+version: 2
+
+project_name: tuxpods
+
+before:
+  hooks:
+    - go mod verify
+
+builds:
+  - id: tuxpods
+    main: ./cmd/tuxpods
+    binary: tuxpods
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+# git-cliff writes the release notes and the workflow passes them in with
+# --release-notes, so GoReleaser only builds and uploads the artifacts.
+
+changelog:
+  disable: true
