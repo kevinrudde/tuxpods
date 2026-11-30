@@ -23,6 +23,27 @@ BlueZ's D-Bus signals report connect and disconnect. The daemon opens the AAP
 channel only then, and reads it through the Go netpoller. No timers or polling
 run while idle.
 
+## Nix
+
+The repository is a flake with a package and a Home Manager module:
+
+    inputs.tuxpods = {
+      url = "github:kevinrudde/tuxpods";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    # in a Home Manager configuration
+    imports = [ inputs.tuxpods.homeManagerModules.default ];
+    services.tuxpods.enable = true;
+
+The module installs the package and runs `tuxpods daemon` as a systemd user
+service. Options: `address`, `pauseWhen`, `duckConversation`, `verbose`,
+`package`. Use `?ref=v0.1.0` on the input URL to pin a release.
+
+The package version comes from the top entry of `CHANGELOG.md`. After changing
+`go.mod` or `go.sum`, run `mise run nix-hash` to update `vendorHash`; the `nix
+build` CI job fails when it is stale.
+
 ## Development
 
 Tooling is managed with [mise](https://mise.jdx.dev). `mise install` fetches

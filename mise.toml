@@ -40,6 +40,16 @@ depends = ["tidy", "lint", "test", "vuln", "build"]
 description = "Preview the unreleased changelog"
 run = "git-cliff --bump --unreleased"
 
+[tasks.nix-hash]
+description = "Recompute vendorHash in nix/package.nix after go.mod or go.sum changed (needs nix)"
+run = '''
+set -euo pipefail
+sed -i -E 's|vendorHash = .*;|vendorHash = lib.fakeHash;|' nix/package.nix
+hash=$(nix build .#default --no-link 2>&1 | sed -n 's/^ *got: *//p' | head -1 || true)
+test -n "$hash"
+sed -i -E "s|vendorHash = .*;|vendorHash = \"$hash\";|" nix/package.nix
+'''
+
 [tasks.lock]
 description = "Refresh .github/workflows/actions.lock after changing a uses: line"
 run = "gh actions-lock"
