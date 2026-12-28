@@ -27,7 +27,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: jdx/mise-action@v5.4.0
+      - uses: jdx/mise-action@v5.6.2
 
       # A merged release PR leaves a version at the top of CHANGELOG.md. It is
       # unpublished until a GitHub release exists for it, so a run that failed
@@ -80,7 +80,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: jdx/mise-action@v5.4.0
+      - uses: jdx/mise-action@v5.6.2
 
       # A GitHub App token, unlike GITHUB_TOKEN, makes CI run on the release PR.
       - uses: octo-sts/action@v1.1.1
@@ -106,7 +106,7 @@ jobs:
 
       - name: Open or update the release PR
         if: steps.next.outputs.release == 'true'
-        uses: peter-evans/create-pull-request@v8.1.3
+        uses: peter-evans/create-pull-request@v8.1.4
         with:
           token: ${{ steps.octo-sts.outputs.token }}
           branch: release/next
